@@ -1,0 +1,344 @@
+# ==========================================================
+# PARCELPATH-POD-VEGA
+# GITHUB ACTIONS CI/CD PIPELINE
+#
+# Project: ParcelPath Mini Capstone
+#
+# Purpose:
+# 1. Run automated tests on pull requests.
+# 2. Run automated tests after merging into main.
+# 3. Deploy the application to AWS EC2.
+# 4. Verify application health.
+# 5. Execute Python smoke tests.
+#
+# Requirements:
+# R8  - Automated Testing
+# R9  - Automated Deployment
+# R10 - Post-Deployment Health Verification
+# ==========================================================
+# ----------------------------------------------------------
+# 1. WORKFLOW NAME
+# ----------------------------------------------------------
+name: ParcelPath CI CD
+# ----------------------------------------------------------
+# 2. WORKFLOW TRIGGERS
+# ----------------------------------------------------------
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+# ----------------------------------------------------------
+# 3. WORKFLOW PERMISSIONS
+# ----------------------------------------------------------
+permissions:
+  contents: read
+# ----------------------------------------------------------
+# 4. PREVENT OVERLAPPING PRODUCTION DEPLOYMENTS
+# ----------------------------------------------------------
+concurrency:
+  group: parcelpath-production
+  cancel-in-progress: false
+# ==========================================================
+# JOB 1: CONTINUOUS INTEGRATION
+# ==========================================================
+jobs:
+  test:
+    name: test
+    runs-on: ubuntu-24.04
+    # ------------------------------------------------------
+    # 5. TEST SERVICES
+    # ------------------------------------------------------
+    services:
+      # PostgreSQL 16 test database
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: parcelpath
+          POSTGRES_PASSWORD: testpassword
+          POSTGRES_DB: parcelpath_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U parcelpath -d parcelpath_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+      # Redis 7 test cache
+      redis:
+        image: redis:7
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    # ------------------------------------------------------
+    # 6. TEST ENVIRONMENT VARIABLES
+    # ------------------------------------------------------
+    env:
+      NODE_ENV: test
+      TEST_DATABASE_URL: postgres://parcelpath:testpassword@127.0.0.1:5432/parcelpath_test
+      TEST_REDIS_URL: redis://127.0.0.1:6379/1
+      STAFF_API_KEY: test-only-key
+    # ------------------------------------------------------
+    # 7. CONTINUOUS INTEGRATION STEPS
+    # ------------------------------------------------------
+    steps:
+      # ----------------------------------------------------
+      # STEP 1: CHECKOUT REPOSITORY
+      # ----------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      # ----------------------------------------------------
+      # STEP 2: INSTALL NODE.JS 26
+      # ----------------------------------------------------
+      - name: Set up Node.js 26
+        uses: actions/setup-node@v4
+        with:
+          node-version: '26'
+      # ----------------------------------------------------
+      # STEP 3: VERIFY NODE.JS AND NPM
+      # ----------------------------------------------------
+      - name: Verify Node.js installation
+        run: |
+          node --version
+          npm --version
+      # ----------------------------------------------------
+      # STEP 4: INSTALL BACKEND DEPENDENCIES
+      # ----------------------------------------------------
+      - name: Install backend dependencies
+        working-directory: backend
+        run: npm ci
+      # ----------------------------------------------------
+      # STEP 5: RUN BACKEND LINT
+      # ----------------------------------------------------
+      - name: Run backend lint
+        working-directory: backend
+        run: npm run lint
+      # ----------------------------------------------------
+      # STEP 6: RUN BACKEND TESTS
+      # ----------------------------------------------------
+      - name: Run backend tests
+        working-directory: backend
+        run: npm test
+      # ----------------------------------------------------
+      # STEP 7: INSTALL FRONTEND DEPENDENCIES
+      # ----------------------------------------------------
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      # ----------------------------------------------------
+      # STEP 8: RUN FRONTEND LINT
+      # ----------------------------------------------------
+      - name: Run frontend lint
+        working-directory: frontend
+        run: npm run lint
+      # ----------------------------------------------------
+      # STEP 9: RUN FRONTEND TESTS
+      # ----------------------------------------------------
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+      # ----------------------------------------------------
+      # STEP 10: BUILD REACT FRONTEND
+      # ----------------------------------------------------
+      - name: Build frontend
+        working-directory: frontend
+        run: npm run build
+      # ----------------------------------------------------
+      # STEP 11: VERIFY FRONTEND BUILD
+      # ----------------------------------------------------
+      - name: Verify frontend build
+        run: |
+          set -euo pipefail
+          if [ ! -f frontend/dist/index.html ]; then
+            echo "ERROR: Frontend build output missing"
+            exit 1
+          fi
+          echo "Frontend build verified successfully"
+# ==========================================================
+# JOB 2: CONTINUOUS DEPLOYMENT
+# ==========================================================
+  deploy:
+    name: deploy
+    runs-on: ubuntu-24.04
+    # ------------------------------------------------------
+    # 8. DEPLOY ONLY AFTER SUCCESSFUL TESTS
+    # ------------------------------------------------------
+    needs: test
+    # ------------------------------------------------------
+    # 9. DEPLOY ONLY ON PUSH TO MAIN
+    # ------------------------------------------------------
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    # ------------------------------------------------------
+    # 10. DEPLOYMENT STEPS
+    # ------------------------------------------------------
+    steps:
+      # ----------------------------------------------------
+      # STEP 1: CHECKOUT REPOSITORY
+      # ----------------------------------------------------
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      # ----------------------------------------------------
+      # STEP 2: CONFIGURE SSH AUTHENTICATION
+      # ----------------------------------------------------
+      - name: Configure SSH
+        env:
+          SSH_PRIVATE_KEY: ${{ secrets.EC2_SSH_KEY }}
+          SSH_KNOWN_HOSTS: ${{ secrets.EC2_KNOWN_HOSTS }}
+        run: |
+          set -euo pipefail
+          mkdir -p ~/.ssh
+          chmod 700 ~/.ssh
+          printf '%s\n' "$SSH_PRIVATE_KEY" \
+            > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          printf '%s\n' "$SSH_KNOWN_HOSTS" \
+            > ~/.ssh/known_hosts
+          chmod 600 ~/.ssh/known_hosts
+          echo "SSH configuration completed"
+      # ----------------------------------------------------
+      # STEP 3: VERIFY SSH CONNECTION
+      # ----------------------------------------------------
+      - name: Verify EC2 SSH connection
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -euo pipefail
+          ssh \
+            -o BatchMode=yes \
+            -o ConnectTimeout=15 \
+            "$EC2_USER@$EC2_HOST" \
+            "echo 'SSH connection successful'"
+      # ----------------------------------------------------
+      # STEP 4: PACKAGE APPLICATION
+      # ----------------------------------------------------
+      - name: Package ParcelPath application
+        run: |
+          set -euo pipefail
+          tar \
+            --exclude=.git \
+            --exclude=node_modules \
+            --exclude=.env \
+            --exclude='.env.*' \
+            --exclude='*.pem' \
+            --exclude='*.key' \
+            --exclude=parcelpath.tar.gz \
+            -czf parcelpath.tar.gz .
+          echo "Application archive created"
+          ls -lh parcelpath.tar.gz
+      # ----------------------------------------------------
+      # STEP 5: TRANSFER APPLICATION TO EC2
+      # ----------------------------------------------------
+      - name: Transfer application to EC2
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -euo pipefail
+          scp \
+            -o BatchMode=yes \
+            parcelpath.tar.gz \
+            "$EC2_USER@$EC2_HOST:/home/$EC2_USER/parcelpath.tar.gz"
+          echo "Application archive transferred"
+      # ----------------------------------------------------
+      # STEP 6: EXECUTE DEPLOYMENT SCRIPT
+      # ----------------------------------------------------
+      - name: Deploy ParcelPath application
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+          EC2_USER: ${{ secrets.EC2_USER }}
+        run: |
+          set -euo pipefail
+          ssh \
+            -o BatchMode=yes \
+            "$EC2_USER@$EC2_HOST" \
+            "sudo -n /usr/local/sbin/deploy-parcelpath"
+          echo "Deployment script completed"
+      # ----------------------------------------------------
+      # STEP 7: VERIFY LIVE APPLICATION HEALTH
+      # ----------------------------------------------------
+      - name: Verify application health
+        env:
+          EC2_HOST: ${{ secrets.EC2_HOST }}
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import sys
+          import time
+          import urllib.request
+          host = os.environ["EC2_HOST"]
+          url = f"http://{host}/api/health"
+          max_attempts = 10
+          for attempt in range(1, max_attempts + 1):
+              print(
+                  f"Health check attempt "
+                  f"{attempt}/{max_attempts}"
+              )
+              try:
+                  with urllib.request.urlopen(
+                      url,
+                      timeout=10
+                  ) as response:
+                      data = json.load(response)
+                  status = data.get("status")
+                  database = data.get("database")
+                  if (
+                      status == "ok"
+                      and database == "ok"
+                  ):
+                      print(
+                          "PASS: Application health verified"
+                      )
+                      print(
+                          f"Application status: {status}"
+                      )
+                      print(
+                          f"Database status: {database}"
+                      )
+                      sys.exit(0)
+                  print(
+                      f"Application not healthy: {data}"
+                  )
+              except Exception as error:
+                  print(
+                      f"Health check error: {error}"
+                  )
+              time.sleep(3)
+          print(
+              "FAIL: Application health verification failed"
+          )
+          sys.exit(1)
+          PY
+      # ----------------------------------------------------
+      # STEP 8: RUN PYTHON SMOKE TESTS
+      # ----------------------------------------------------
+      - name: Run ParcelPath smoke tests
+        env:
+          BASE_URL: http://${{ secrets.EC2_HOST }}
+        run: |
+          set -euo pipefail
+          echo "Starting ParcelPath smoke tests"
+          python3 scripts/smoke_test.py
+          echo "Smoke tests completed successfully"
+      # ----------------------------------------------------
+      # STEP 9: DEPLOYMENT SUCCESS MESSAGE
+      # ----------------------------------------------------
+      - name: Deployment completed successfully
+        run: |
+          echo "========================================"
+          echo " PARCELPATH DEPLOYMENT SUCCESSFUL"
+          echo "========================================"
+          echo "Backend tests: PASSED"
+          echo "Frontend tests: PASSED"
+          echo "Frontend build: PASSED"
+          echo "EC2 deployment: PASSED"
+          echo "Health verification: PASSED"
+          echo "Smoke tests: PASSED"
+          echo "========================================"
