@@ -318,3 +318,38 @@ ParcelPath is a **fictional company** created **for educational purposes only**,
 - Do not enter real personal information on a deployed copy. Use made-up names and the example phone numbers.
 
 Licensed under the [MIT License](LICENSE).
+
+
+## Personal Reflection — Bertha Attaa Garna
+ **Role: Team Lead – Cloud Engineer** 
+Three Things I Learned or Enjoyed
+1.	Automating Application Deployment: I gained practical experience implementing a CI/CD pipeline using GitHub Actions to automate application testing and deployment to an AWS EC2 Ubuntu server.
+2.	Linux Server Administration and Monitoring: I strengthened my understanding of Linux server configuration, nginx, PostgreSQL, Redis, systemd and Bash monitoring scripts. I also learned how Cron automates recurring server health checks.
+3.	Team Collaboration Using GitHub: I enjoyed coordinating development activities through feature branches, pull requests and code reviews, ensuring that changes were properly reviewed and tested before merging into the main branch.
+Challenge and Resolution
+While configuring a free domain and HTTPS for ParcelPath, the website initially failed to load and displayed an ERR_CONNECTION_TIMED_OUT error. I investigated the nginx configuration and AWS security group settings to identify potential connectivity restrictions, including HTTPS port 443.
+Lesson learned: Successful cloud deployment requires proper coordination between DNS, web-server configuration, SSL certificates and network security.
+
+## Personal Reflection — Kingsley Ikem Irechukwu
+ **Role: Monitoring and Automation Engineer** 
+Three Things I Learned or Enjoyed
+1.	I learned how to use Bash scripting to monitor server resources, system services and application health. 
+2.	I learned how cron can automate repetitive tasks, allowing a monitoring script to run every five minutes without manual intervention. 
+3.	I learned how Python smoke tests can verify that an application is functioning correctly after deployment and how these tests can be integrated into a CI/CD pipeline. 
+
+
+Challenge and Resolution
+ One challenge I encountered and how I resolved it One challenge I encountered was receiving a 404 Not Found error when running my Python smoke test against the application's public IP address. After investigating and learning that the team had configured a new DuckDNS domain, I updated the BASE_URL variable to use the new HTTPS address and executed the smoke test again. All four tests passed successfully without requiring any changes to the Python script. This helped me understand the importance of using the correct application URL and making automation scripts flexible. 
+Lesson learned: Overall, this project helped me gain practical experience in cloud infrastructure, Linux, monitoring, automation, troubleshooting and teamwork. It also improved my confidence as someone beginning a career in Cloud DevOps Engineering.
+
+## Personal Reflection — Kazeem Allimi
+ **Role: CI/CD Engineer ** 
+Three Things I Learned or Enjoyed
+Parcelpath-POD-VEGA As a CI/CD Engineer working on the Parcelpath-POD-VEGA repository, I gained practical experience managing Git branches, maintaining CI/CD workflows and collaborating with other team members to support the software delivery process. 
+1. Git branching and version control: Learned how to navigate the project repository, check the current working directory, identify the active branch and switch to an existing CI/CD feature branch. 
+2. Branch synchronisation and collaboration: Gained experience updating the feature branch with the latest changes from the main branch to ensure the CI/CD work remained aligned with the team's latest codebase.
+ 3. CI/CD workflow management: Learned how to locate, review and update existing GitHub Actions workflow files within the .github/workflows directory, particularly the cd.yml deployment workflow. 
+ Challenge and Resolution
+Issue encountered: Working on the wrong Git branch Problem: I initially discovered that I was working on the main branch instead of the existing CI/CD feature branch. This meant my changes could potentially be committed to the wrong branch. How I resolved it: 1. Used git status to identify the current branch. 2. Used git branch to check the available local branches. 3. Switched to the correct CI/CD feature branch 
+Lesson learned: I initially discovered that I was working on the main branch instead of the existing CI/CD feature branch. This meant my changes could potentially be committed to the wrong branch.
+
